@@ -83,6 +83,28 @@ class RegistrationSystem {
     return { success: true, message: `Course ${courseCode} added.`, data: course };
   }
 
+  updateCourse(code, title, capacity) {
+    const course = this.findCourse(code);
+    if (!course) {
+      return { success: false, message: `No course found with code ${RegistrationSystem.normalise(code)}.` };
+    }
+
+    const courseTitle = RegistrationSystem.normalise(title);
+    if (courseTitle === '') {
+      return { success: false, message: 'Course title cannot be empty.' };
+    }
+    if (!Number.isInteger(capacity) || capacity <= 0) {
+      return { success: false, message: 'Capacity must be a positive whole number.' };
+    }
+    if (capacity < course.getCapacity() - course.getRemainingSeats()) {
+      return { success: false, message: 'Capacity cannot be less than the number of registered students.' };
+    }
+
+    course.setTitle(courseTitle);
+    course.setCapacity(capacity);
+    return { success: true, message: `Course ${course.getCode()} updated.`, data: course };
+  }
+
   listAvailableCourses() {
     return this.courses;
   }
@@ -147,6 +169,31 @@ class RegistrationSystem {
       message: `${student.getName()} is registered in ${courses.length} course(s).`,
       data: { student, courses, totalCredits },
     };
+  }
+
+  unregister(studentId, courseCode) {
+    const student = this.findStudent(studentId);
+    if (!student) {
+      return { success: false, message: `No student found with ID ${RegistrationSystem.normalise(studentId)}.` };
+    }
+
+    const course = this.findCourse(courseCode);
+    if (!course) {
+      return { success: false, message: `No course found with code ${RegistrationSystem.normalise(courseCode)}.` };
+    }
+
+    const registrationIndex = this.registrations.findIndex(
+      (registration) =>
+        registration.getStudent().getId() === student.getId() &&
+        registration.getCourse().getCode() === course.getCode()
+    );
+    if (registrationIndex === -1) {
+      return { success: false, message: `${student.getName()} is not registered in ${course.getCode()}.` };
+    }
+
+    this.registrations.splice(registrationIndex, 1);
+    course.removeRegisteredStudent();
+    return { success: true, message: `${student.getName()} withdrew from ${course.getCode()}.` };
   }
 
   exportData() {

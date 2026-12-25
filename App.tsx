@@ -16,12 +16,14 @@ import {
 type Student = {
   getId: () => string;
   getName: () => string;
+  password: string;
 };
 
 type Course = {
   getCode: () => string;
   getTitle: () => string;
   getCreditHours: () => number;
+  getCapacity: () => number;
   getRemainingSeats: () => number;
 };
 
@@ -33,9 +35,11 @@ type RegistrationSystemApi = {
   maxCreditHours: number;
   addStudent: (id: string, name: string, password: string) => Result<Student>;
   addCourse: (code: string, title: string, hours: number, capacity: number) => Result<Course>;
+  updateCourse: (code: string, title: string, capacity: number) => Result<Course>;
   authenticateStudent: (id: string, password: string) => Result<Student>;
   listAvailableCourses: () => Course[];
   register: (id: string, code: string) => Result<unknown>;
+  unregister: (id: string, code: string) => Result<unknown>;
   getStudentCourses: (id: string) => Result<{ student: Student; courses: Course[]; totalCredits: number }>;
   exportData: () => unknown;
   importData: (data: unknown) => void;
@@ -43,6 +47,7 @@ type RegistrationSystemApi = {
 
 const RegistrationSystem = require('./src/RegistrationSystem') as new () => RegistrationSystemApi;
 const STORAGE_KEY = 'student-course-registration-data-v1';
+const ADMIN_PASSWORD_KEY = 'student-course-registration-admin-password-v1';
 type Portal = 'admin' | 'student';
 type AdminTab = 'students' | 'courses';
 
@@ -66,12 +71,19 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [adminPassword, setAdminPassword] = useState<string | null>(null);
+  const [adminAuthenticated, setAdminAuthenticated] = useState(false);
+  const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [adminPasswordConfirmation, setAdminPasswordConfirmation] = useState('');
   const [studentName, setStudentName] = useState('');
   const [createdCredentials, setCreatedCredentials] = useState<{ id: string; password: string } | null>(null);
   const [courseCode, setCourseCode] = useState('');
   const [courseTitle, setCourseTitle] = useState('');
   const [creditHours, setCreditHours] = useState('');
   const [capacity, setCapacity] = useState('');
+  const [editingCourseCode, setEditingCourseCode] = useState<string | null>(null);
+  const [editingCourseTitle, setEditingCourseTitle] = useState('');
+  const [editingCourseCapacity, setEditingCourseCapacity] = useState('');
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [currentStudent, setCurrentStudent] = useState<Student | null>(null);
@@ -83,9 +95,13 @@ export default function App() {
     let active = true;
     const restore = async () => {
       try {
-        const savedData = await AsyncStorage.getItem(STORAGE_KEY);
+        const [savedData, savedAdminPassword] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          AsyncStorage.getItem(ADMIN_PASSWORD_KEY),
+        ]);
         if (savedData !== null) system.importData(JSON.parse(savedData));
         if (active) {
+          setAdminPassword(savedAdminPassword);
           setStorageError(null);
           setStorageReady(true);
           setRevision((value) => value + 1);
@@ -120,6 +136,45 @@ export default function App() {
       active = false;
     };
   }, [revision, storageReady, system]);
+
+  const setupAdminPassword = async () => {
+    if (adminPasswordInput.length < 8) {
+      Alert.alert('Password too short', 'Choose an admin password with at least 8 characters.');
+      return;
+    }
+    if (adminPasswordInput !== adminPasswordConfirmation) {
+      Alert.alert('Passwords do not match', 'Enter the same password in both fields.');
+      return;
+    }
+
+    try {
+      await AsyncStorage.setItem(ADMIN_PASSWORD_KEY, adminPasswordInput);
+      setAdminPassword(adminPasswordInput);
+      setAdminAuthenticated(true);
+      setAdminPasswordInput('');
+      setAdminPasswordConfirmation('');
+      setStorageError(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not save the admin password.';
+      setStorageError(message);
+      Alert.alert('Could not set admin password', message);
+    }
+  };
+
+  const signInAdmin = () => {
+    if (adminPasswordInput !== adminPassword) {
+      Alert.alert('Sign-in failed', 'The admin password is incorrect.');
+      return;
+    }
+    setAdminAuthenticated(true);
+    setAdminPasswordInput('');
+  };
+
+  const signOutAdmin = () => {
+    setAdminAuthenticated(false);
+    setAdminPasswordInput('');
+    setAdminPasswordConfirmation('');
+  };
 
   if (!storageReady) {
     return (
@@ -176,6 +231,21 @@ export default function App() {
     refresh();
   };
 
+  const saveCourseEdits = () => {
+    if (editingCourseCode === null) return;
+    const result = system.updateCourse(
+      editingCourseCode,
+      editingCourseTitle,
+      Number(editingCourseCapacity)
+    );
+    if (!result.success) {
+      Alert.alert('Could not update course', result.message);
+      return;
+    }
+    setEditingCourseCode(null);
+    refresh();
+  };
+
   const signIn = () => {
     const result = system.authenticateStudent(loginId.trim(), loginPassword);
     if (!result.success || !result.data) {
@@ -187,11 +257,16 @@ export default function App() {
     refresh();
   };
 
-  const enroll = (course: Course) => {
+  const toggleEnrollment = (course: Course) => {
     if (!currentStudent) return;
-    const result = system.register(currentStudent.getId(), course.getCode());
+    const result = enrolledCodes.has(course.getCode())
+      ? system.unregister(currentStudent.getId(), course.getCode())
+      : system.register(currentStudent.getId(), course.getCode());
     if (!result.success) {
-      Alert.alert('Could not enroll', result.message);
+      Alert.alert(
+        enrolledCodes.has(course.getCode()) ? 'Could not withdraw' : 'Could not enroll',
+        result.message
+      );
       return;
     }
     refresh();
@@ -249,86 +324,211 @@ export default function App() {
         )}
         {portal === 'admin' && (
           <View>
-            <Text style={styles.sectionTitle}>Admin dashboard</Text>
-            <Text style={styles.helper}>Create student accounts and manage the courses available for enrollment.</Text>
-            <View style={styles.tabs}>
-              {(['students', 'courses'] as AdminTab[]).map((item) => (
-                <TouchableOpacity
-                  key={item}
-                  style={[styles.tab, adminTab === item && styles.activeTab]}
-                  onPress={() => setAdminTab(item)}
-                >
-                  <Text style={[styles.tabText, adminTab === item && styles.activeTabText]}>
-                    {item === 'students' ? 'Student accounts' : 'Courses'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {adminTab === 'students' && (
+            {adminPassword === null ? (
               <View>
+                <Text style={styles.sectionTitle}>Set up admin access</Text>
+                <Text style={styles.helper}>
+                  Choose an admin password to protect account and course management on this device.
+                </Text>
                 <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Create student account</Text>
+                  <Text style={styles.cardTitle}>Create admin password</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="Student full name"
-                    value={studentName}
-                    onChangeText={setStudentName}
-                    autoCapitalize="words"
+                    placeholder="Admin password (at least 8 characters)"
+                    value={adminPasswordInput}
+                    onChangeText={setAdminPasswordInput}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoCorrect={false}
                     autoComplete="off"
-                    accessibilityLabel="Student full name"
+                    accessibilityLabel="Create admin password"
                   />
-                  <TouchableOpacity style={styles.primaryButton} onPress={createStudent}>
-                    <Text style={styles.primaryButtonText}>Create account and credentials</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Confirm admin password"
+                    value={adminPasswordConfirmation}
+                    onChangeText={setAdminPasswordConfirmation}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="off"
+                    accessibilityLabel="Confirm admin password"
+                  />
+                  <TouchableOpacity style={styles.primaryButton} onPress={setupAdminPassword}>
+                    <Text style={styles.primaryButtonText}>Set admin password</Text>
                   </TouchableOpacity>
                 </View>
+                <Text style={styles.helper}>
+                  This device-only password gate is for the project prototype; it is not secure server authentication.
+                </Text>
+              </View>
+            ) : !adminAuthenticated ? (
+              <View>
+                <Text style={styles.sectionTitle}>Admin sign in</Text>
+                <Text style={styles.helper}>Enter the admin password set up on this device.</Text>
+                <View style={styles.card}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Admin password"
+                    value={adminPasswordInput}
+                    onChangeText={setAdminPasswordInput}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="off"
+                    accessibilityLabel="Admin password"
+                  />
+                  <TouchableOpacity style={styles.primaryButton} onPress={signInAdmin}>
+                    <Text style={styles.primaryButtonText}>Sign in as admin</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.helper}>
+                  Admin credentials are stored on this device only and are not shared across devices or browsers.
+                </Text>
+              </View>
+            ) : (
+              <View>
+                <View style={styles.welcomeRow}>
+                  <Text style={styles.sectionTitle}>Admin dashboard</Text>
+                  <TouchableOpacity onPress={signOutAdmin}>
+                    <Text style={styles.signOut}>Sign out</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.helper}>Create student accounts and manage the courses available for enrollment.</Text>
+                <View style={styles.tabs}>
+                  {(['students', 'courses'] as AdminTab[]).map((item) => (
+                    <TouchableOpacity
+                      key={item}
+                      style={[styles.tab, adminTab === item && styles.activeTab]}
+                      onPress={() => setAdminTab(item)}
+                    >
+                      <Text style={[styles.tabText, adminTab === item && styles.activeTabText]}>
+                        {item === 'students' ? 'Student accounts' : 'Courses'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
 
-                {createdCredentials && (
-                  <View style={styles.credentialCard}>
-                    <Text style={styles.credentialTitle}>Give these sign-in details to the student</Text>
-                    <Text style={styles.credentialLine}>Student ID: <Text style={styles.credentialValue}>{createdCredentials.id}</Text></Text>
-                    <Text style={styles.credentialLine}>Password: <Text style={styles.credentialValue}>{createdCredentials.password}</Text></Text>
-                    <Text style={styles.helper}>This password is shown only here. Save or share it before creating another account.</Text>
+                {adminTab === 'students' && (
+                  <View>
+                    <View style={styles.card}>
+                      <Text style={styles.cardTitle}>Create student account</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="Student full name"
+                        value={studentName}
+                        onChangeText={setStudentName}
+                        autoCapitalize="words"
+                        autoComplete="off"
+                        accessibilityLabel="Student full name"
+                      />
+                      <TouchableOpacity style={styles.primaryButton} onPress={createStudent}>
+                        <Text style={styles.primaryButtonText}>Create account and credentials</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {createdCredentials && (
+                      <View style={styles.credentialCard}>
+                        <Text style={styles.credentialTitle}>Give these sign-in details to the student</Text>
+                        <Text style={styles.credentialLine}>Student ID: <Text style={styles.credentialValue}>{createdCredentials.id}</Text></Text>
+                        <Text style={styles.credentialLine}>Password: <Text style={styles.credentialValue}>{createdCredentials.password}</Text></Text>
+                        <Text style={styles.helper}>This password is shown only here. Save or share it before creating another account.</Text>
+                      </View>
+                    )}
+
+                    <Text style={styles.sectionTitle}>Student accounts ({system.students.length})</Text>
+                    {system.students.length === 0 ? (
+                      <Text style={styles.empty}>No student accounts yet.</Text>
+                    ) : system.students.map((student) => (
+                      <View key={student.getId()} style={styles.listCard}>
+                        <View style={styles.avatar}>
+                          <Text style={styles.avatarText}>{student.getName().charAt(0).toUpperCase()}</Text>
+                        </View>
+                        <View style={styles.courseInfo}>
+                          <Text style={styles.itemTitle}>{student.getName()}</Text>
+                          <Text style={styles.itemMeta}>Student ID: {student.getId()}</Text>
+                          <Text style={styles.itemMeta}>Password: {student.password}</Text>
+                        </View>
+                      </View>
+                    ))}
                   </View>
                 )}
 
-                <Text style={styles.sectionTitle}>Student accounts ({system.students.length})</Text>
-                {system.students.length === 0 ? (
-                  <Text style={styles.empty}>No student accounts yet.</Text>
-                ) : system.students.map((student) => (
-                  <View key={student.getId()} style={styles.listCard}>
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>{student.getName().charAt(0).toUpperCase()}</Text>
+                {adminTab === 'courses' && (
+                  <View>
+                    <View style={styles.card}>
+                      <Text style={styles.cardTitle}>Add a course</Text>
+                      <TextInput style={styles.input} placeholder="Course code" value={courseCode} onChangeText={setCourseCode} autoCapitalize="characters" />
+                      <TextInput style={styles.input} placeholder="Course title" value={courseTitle} onChangeText={setCourseTitle} />
+                      <View style={styles.inputRow}>
+                        <TextInput style={[styles.input, styles.halfInput]} placeholder="Credit hours" keyboardType="number-pad" value={creditHours} onChangeText={setCreditHours} />
+                        <TextInput style={[styles.input, styles.halfInput]} placeholder="Capacity" keyboardType="number-pad" value={capacity} onChangeText={setCapacity} />
+                      </View>
+                      <TouchableOpacity style={styles.primaryButton} onPress={createCourse}>
+                        <Text style={styles.primaryButtonText}>Add course</Text>
+                      </TouchableOpacity>
                     </View>
-                    <View style={styles.courseInfo}>
-                      <Text style={styles.itemTitle}>{student.getName()}</Text>
-                      <Text style={styles.itemMeta}>Student ID: {student.getId()}</Text>
-                    </View>
+                    <Text style={styles.sectionTitle}>Available courses ({system.courses.length})</Text>
+                    {system.courses.length === 0 ? (
+                      <Text style={styles.empty}>No courses have been added.</Text>
+                    ) : system.listAvailableCourses().map((course) => (
+                      <View key={course.getCode()} style={styles.courseCard}>
+                        <View style={styles.adminCourseSummary}>
+                          <View style={styles.courseBadge}>
+                            <Text style={styles.courseBadgeText}>{course.getCode()}</Text>
+                          </View>
+                          <View style={styles.courseInfo}>
+                            <Text style={styles.itemTitle}>{course.getTitle()}</Text>
+                            <Text style={styles.itemMeta}>
+                              {course.getCreditHours()} credit hours · {course.getRemainingSeats()} seats left
+                            </Text>
+                          </View>
+                        </View>
+                        {editingCourseCode === course.getCode() ? (
+                          <View style={styles.editCourseForm}>
+                            <TextInput
+                              style={styles.input}
+                              placeholder="Course title"
+                              value={editingCourseTitle}
+                              onChangeText={setEditingCourseTitle}
+                              accessibilityLabel={`Edit ${course.getCode()} title`}
+                            />
+                            <TextInput
+                              style={styles.input}
+                              placeholder="Capacity"
+                              value={editingCourseCapacity}
+                              onChangeText={setEditingCourseCapacity}
+                              keyboardType="number-pad"
+                              accessibilityLabel={`Edit ${course.getCode()} capacity`}
+                            />
+                            <View style={styles.editCourseActions}>
+                              <TouchableOpacity style={styles.primaryButton} onPress={saveCourseEdits}>
+                                <Text style={styles.primaryButtonText}>Save</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.secondaryButton}
+                                onPress={() => setEditingCourseCode(null)}
+                              >
+                                <Text style={styles.secondaryButtonText}>Cancel</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        ) : (
+                          <TouchableOpacity
+                            style={styles.enrollButton}
+                            onPress={() => {
+                              setEditingCourseCode(course.getCode());
+                              setEditingCourseTitle(course.getTitle());
+                              setEditingCourseCapacity(String(course.getCapacity()));
+                            }}
+                          >
+                            <Text style={styles.enrollText}>Edit</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ))}
                   </View>
-                ))}
-              </View>
-            )}
-
-            {adminTab === 'courses' && (
-              <View>
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Add a course</Text>
-                  <TextInput style={styles.input} placeholder="Course code" value={courseCode} onChangeText={setCourseCode} autoCapitalize="characters" />
-                  <TextInput style={styles.input} placeholder="Course title" value={courseTitle} onChangeText={setCourseTitle} />
-                  <View style={styles.inputRow}>
-                    <TextInput style={[styles.input, styles.halfInput]} placeholder="Credit hours" keyboardType="number-pad" value={creditHours} onChangeText={setCreditHours} />
-                    <TextInput style={[styles.input, styles.halfInput]} placeholder="Capacity" keyboardType="number-pad" value={capacity} onChangeText={setCapacity} />
-                  </View>
-                  <TouchableOpacity style={styles.primaryButton} onPress={createCourse}>
-                    <Text style={styles.primaryButtonText}>Add course</Text>
-                  </TouchableOpacity>
-                </View>
-                <Text style={styles.sectionTitle}>Available courses ({system.courses.length})</Text>
-                {system.courses.length === 0 ? (
-                  <Text style={styles.empty}>No courses have been added.</Text>
-                ) : system.listAvailableCourses().map((course) => (
-                  <CourseCard key={course.getCode()} course={course} />
-                ))}
+                )}
               </View>
             )}
           </View>
@@ -390,7 +590,7 @@ export default function App() {
               const isEnrolled = enrolledCodes.has(course.getCode());
               const isFull = course.getRemainingSeats() === 0;
               const overLimit = course.getCreditHours() > remainingCredits;
-              const disabled = isEnrolled || isFull || overLimit;
+              const disabled = !isEnrolled && (isFull || overLimit);
               return (
                 <View key={course.getCode()} style={styles.courseCard}>
                   <View style={styles.courseBadge}>
@@ -402,11 +602,11 @@ export default function App() {
                   </View>
                   <TouchableOpacity
                     style={[styles.enrollButton, disabled && styles.disabledButton]}
-                    onPress={() => enroll(course)}
+                    onPress={() => toggleEnrollment(course)}
                     disabled={disabled}
                   >
                     <Text style={[styles.enrollText, disabled && styles.disabledButtonText]}>
-                      {isEnrolled ? 'Added' : isFull ? 'Full' : overLimit ? 'Over limit' : 'Add'}
+                      {isEnrolled ? 'Remove' : isFull ? 'Full' : overLimit ? 'Over limit' : 'Add'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -418,8 +618,16 @@ export default function App() {
               <Text style={styles.empty}>You have not enrolled in any courses.</Text>
             ) : studentCourses?.data?.courses.map((course) => (
               <View key={course.getCode()} style={styles.myCourseRow}>
-                <Text style={styles.itemTitle}>{course.getCode()} · {course.getTitle()}</Text>
-                <Text style={styles.itemMeta}>{course.getCreditHours()} credit hours</Text>
+                <View style={styles.courseInfo}>
+                  <Text style={styles.itemTitle}>{course.getCode()} · {course.getTitle()}</Text>
+                  <Text style={styles.itemMeta}>{course.getCreditHours()} credit hours</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={() => toggleEnrollment(course)}
+                >
+                  <Text style={styles.secondaryButtonText}>Withdraw</Text>
+                </TouchableOpacity>
               </View>
             ))}
             {studentCourses?.data && (
@@ -429,20 +637,6 @@ export default function App() {
         )}
       </ScrollView>
     </KeyboardAvoidingView>
-  );
-}
-
-function CourseCard({ course }: { course: Course }) {
-  return (
-    <View style={styles.courseCard}>
-      <View style={styles.courseBadge}>
-        <Text style={styles.courseBadgeText}>{course.getCode()}</Text>
-      </View>
-      <View style={styles.courseInfo}>
-        <Text style={styles.itemTitle}>{course.getTitle()}</Text>
-        <Text style={styles.itemMeta}>{course.getCreditHours()} credit hours · {course.getRemainingSeats()} seats left</Text>
-      </View>
-    </View>
   );
 }
 
@@ -483,6 +677,11 @@ const styles = StyleSheet.create({
   courseBadge: { width: 54, height: 50, borderRadius: 10, backgroundColor: '#102A43', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   courseBadgeText: { color: '#fff', fontSize: 11, fontWeight: '900' },
   courseInfo: { flex: 1 },
+  adminCourseSummary: { flexDirection: 'row', alignItems: 'center' },
+  editCourseForm: { marginTop: 10 },
+  editCourseActions: { flexDirection: 'row', gap: 8 },
+  secondaryButton: { borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8 },
+  secondaryButtonText: { color: '#334155', fontWeight: '800', fontSize: 12 },
   credentialCard: { backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0', borderRadius: 12, padding: 14, marginBottom: 18 },
   credentialTitle: { color: '#065F46', fontWeight: '800', marginBottom: 10 },
   credentialLine: { color: '#166534', marginVertical: 3 },

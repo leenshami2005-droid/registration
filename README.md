@@ -21,16 +21,20 @@ npm run web
 Choose **Admin dashboard** to create student accounts and add courses. The app
 generates a student ID (`STU-1001`, etc.) and a temporary password when an
 account is created; share the displayed credentials with the student. Students
-sign in with those credentials and can enroll in courses with open seats, up to
-18 total credit hours.
+sign in with those credentials and can enroll in or withdraw from courses, up to
+18 total credit hours. Admins can edit course titles and capacities; course codes
+and credit hours remain fixed after creation, and capacity cannot go below current
+enrollment.
 
 ## Data storage and prototype limitations
 Accounts, courses, and enrollments are saved on the current device and restored
 when the app is reopened or refreshed. Browser data is local to that browser;
 it is not synchronized to other devices. Clearing the app/browser storage will
-remove the saved records. The admin dashboard is not protected by an admin
-sign-in, and student passwords are stored locally. Use server-side storage and
-authentication before using this app with real student accounts.
+remove the saved records. On first use, the admin chooses a password; it is
+stored locally on that device and required to open the admin dashboard. Student
+passwords are visible to the signed-in admin and both student and admin passwords
+are stored locally without secure server-side authentication. This prototype gate
+is not suitable for protecting real student data.
 
 ## Running the tests (Part 5)
 ```bash

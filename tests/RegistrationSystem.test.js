@@ -98,6 +98,38 @@ describe('FR-2 Add a course', () => {
     });
     expect(system.courses).toHaveLength(0);
   });
+
+  test('updates a course title and capacity without changing its code or credit hours', () => {
+    system.addCourse('CS101', 'Old title', 3, 4);
+
+    const result = system.updateCourse(' CS101 ', ' New title ', 6);
+
+    expect(result.success).toBe(true);
+    expect(result.data.getCode()).toBe('CS101');
+    expect(result.data.getTitle()).toBe('New title');
+    expect(result.data.getCreditHours()).toBe(3);
+    expect(result.data.getCapacity()).toBe(6);
+  });
+
+  test('rejects invalid course edits and capacity below current enrollment', () => {
+    system.addStudent('STU-1001', 'Avery Student', 'Temp#1234');
+    system.addStudent('STU-1002', 'Jordan Student', 'Temp#5678');
+    system.addCourse('CS101', 'Computing', 3, 2);
+    system.register('STU-1001', 'CS101');
+    system.register('STU-1002', 'CS101');
+
+    expect(system.updateCourse('CS101', '  ', 2).success).toBe(false);
+    expect(system.updateCourse('CS101', 'Computing', 0).success).toBe(false);
+    expect(system.updateCourse('CS101', 'Computing', 0.5).success).toBe(false);
+    expect(system.updateCourse('CS101', 'Computing', 0).message).toBe(
+      'Capacity must be a positive whole number.'
+    );
+    expect(system.updateCourse('CS101', 'Computing', 1).message).toBe(
+      'Capacity cannot be less than the number of registered students.'
+    );
+    expect(system.updateCourse('UNKNOWN', 'Computing', 2).success).toBe(false);
+    expect(system.findCourse('CS101').getCapacity()).toBe(2);
+  });
 });
 
 describe('FR-3 Display available courses', () => {
@@ -155,6 +187,26 @@ describe('FR-4 Register a student in a course', () => {
     expect(result.message).toBe('Course CS101 is full.');
     expect(system.registrations).toHaveLength(1);
     expect(system.findCourse('CS101').getRemainingSeats()).toBe(0);
+  });
+
+  test('allows a student to withdraw and makes the course seat available again', () => {
+    system.register('STU-1001', 'CS101');
+
+    const result = system.unregister('STU-1001', ' CS101 ');
+
+    expect(result.success).toBe(true);
+    expect(system.registrations).toHaveLength(0);
+    expect(system.findCourse('CS101').getRemainingSeats()).toBe(1);
+    expect(system.getStudentCourses('STU-1001').data.totalCredits).toBe(0);
+  });
+
+  test('rejects withdrawing from a course the student is not registered in', () => {
+    expect(system.unregister('STU-1001', 'CS101')).toMatchObject({
+      success: false,
+      message: 'Avery Student is not registered in CS101.',
+    });
+    expect(system.registrations).toHaveLength(0);
+    expect(system.findCourse('CS101').getRemainingSeats()).toBe(1);
   });
 
   test('TC-14 rejects registration when the student or the course does not exist (BR-3)', () => {

@@ -23,6 +23,14 @@ class Course {
     return this.capacity;
   }
 
+  setTitle(title) {
+    this.title = title;
+  }
+
+  setCapacity(capacity) {
+    this.capacity = capacity;
+  }
+
   getRemainingSeats() {
     return this.capacity - this.registeredCount;
   }
@@ -33,6 +41,10 @@ class Course {
 
   addRegisteredStudent() {
     this.registeredCount += 1;
+  }
+
+  removeRegisteredStudent() {
+    this.registeredCount -= 1;
   }
 }
 
