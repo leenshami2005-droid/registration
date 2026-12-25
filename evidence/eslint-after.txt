@@ -1,0 +1,1 @@
+ESLint printed no output and exited with code 0, which is how it reports a project with no problems.

@@ -1,0 +1,16 @@
+
+/home/claude/ass_extract/registration-main/src/main.js
+  105:1  error  Expected indentation of 4 spaces but found 6  indent
+  106:1  error  Expected indentation of 4 spaces but found 6  indent
+  107:1  error  Expected indentation of 4 spaces but found 6  indent
+  108:1  error  Expected indentation of 4 spaces but found 6  indent
+  109:1  error  Expected indentation of 4 spaces but found 6  indent
+  110:1  error  Expected indentation of 4 spaces but found 6  indent
+  111:1  error  Expected indentation of 6 spaces but found 8  indent
+  112:1  error  Expected indentation of 6 spaces but found 8  indent
+  113:1  error  Expected indentation of 4 spaces but found 6  indent
+  114:1  error  Expected indentation of 6 spaces but found 8  indent
+
+✖ 10 problems (10 errors, 0 warnings)
+  10 errors and 0 warnings potentially fixable with the `--fix` option.
+

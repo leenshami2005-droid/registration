@@ -102,16 +102,16 @@ async function run() {
     const choice = (await ask('\nChoose an option: ')).trim();
 
     switch (choice) {
-      case '1': await addStudent(); break;
-      case '2': await addCourse(); break;
-      case '3': listCourses(); break;
-      case '4': await register(); break;
-      case '5': await showStudentCourses(); break;
-      case '0':
-        running = false;
-        break;
-      default:
-        console.log('\nInvalid option. Please choose a number from the menu.');
+    case '1': await addStudent(); break;
+    case '2': await addCourse(); break;
+    case '3': listCourses(); break;
+    case '4': await register(); break;
+    case '5': await showStudentCourses(); break;
+    case '0':
+      running = false;
+      break;
+    default:
+      console.log('\nInvalid option. Please choose a number from the menu.');
     }
   }
 

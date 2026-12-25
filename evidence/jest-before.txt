@@ -1,0 +1,12 @@
+PASS tests/RegistrationSystem.test.js
+  student accounts and course enrollment
+    ✓ authenticates a student with the account password (3 ms)
+    ✓ allows an authenticated student to enroll in an available course (4 ms)
+    ✓ allows enrollment up to 18 credits and rejects enrollment above the limit (1 ms)
+    ✓ restores student accounts, courses, and enrollments from saved data
+
+Test Suites: 1 passed, 1 total
+Tests:       4 passed, 4 total
+Snapshots:   0 total
+Time:        0.143 s, estimated 1 s
+Ran all test suites.

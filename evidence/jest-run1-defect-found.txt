@@ -1,0 +1,49 @@
+FAIL tests/RegistrationSystem.test.js
+  FR-1 Add a student
+    ✓ TC-01 adds a student with a valid ID and name (3 ms)
+    ✓ TC-02 rejects a duplicate student ID (BR-1) (1 ms)
+    ✓ TC-09 rejects an empty student ID or an empty name (BR-5) (1 ms)
+    ✕ TC-10 treats an ID with surrounding spaces as the same record (BR-1) (1 ms)
+  FR-2 Add a course
+    ✓ TC-03 adds a course with valid details
+    ✓ TC-11 rejects a duplicate course code (BR-2)
+    ✓ TC-12 rejects credit hours or capacity that are not positive integers (BR-5)
+  FR-3 Display available courses
+    ✓ TC-04 lists every course with its remaining seats (1 ms)
+    ✓ TC-13 returns an empty list, not an error, when no course exists
+  FR-4 Register a student in a course
+    ✓ TC-05 registers a student successfully in a course with a free seat
+    ✓ TC-06 rejects registering the same student twice in the same course (BR-4) (1 ms)
+    ✓ TC-07 rejects registration in a course that has reached its capacity (BR-4)
+    ✓ TC-14 rejects registration when the student or the course does not exist (BR-3)
+    ✓ TC-15 allows up to 18 credit hours and rejects the registration above the limit
+  FR-5 Display a student's registered courses
+    ✓ TC-08 lists the registered courses with the total credit hours
+    ✓ TC-16 reports an unknown student and an empty list of registrations (BR-3) (1 ms)
+  Student sign-in and saved data
+    ✓ TC-17 authenticates a student with the account password
+    ✓ TC-18 restores students, courses and registrations from saved data (1 ms)
+    ✓ TC-19 rejects saved data that has an invalid format (8 ms)
+
+  ● FR-1 Add a student › TC-10 treats an ID with surrounding spaces as the same record (BR-1)
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: false
+    Received: true
+
+      53 |     system.addStudent('STU-1001', 'Avery Student', 'Temp#1234');
+      54 |
+    > 55 |     expect(system.addStudent('  STU-1001  ', 'Avery Twin', 'Temp#9999').success).toBe(false);
+         |                                                                                  ^
+      56 |     expect(system.students).toHaveLength(1);
+      57 |   });
+      58 | });
+
+      at Object.toBe (tests/RegistrationSystem.test.js:55:82)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 18 passed, 19 total
+Snapshots:   0 total
+Time:        0.345 s, estimated 1 s
+Ran all test suites.

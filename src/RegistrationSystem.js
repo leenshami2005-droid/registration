@@ -10,34 +10,44 @@ class RegistrationSystem {
     this.maxCreditHours = 18;
   }
 
+  static normalise(value) {
+    return value === undefined || value === null ? '' : String(value).trim();
+  }
+
   findStudent(studentId) {
-    return this.students.find((s) => s.getId() === studentId);
+    const key = RegistrationSystem.normalise(studentId);
+    return this.students.find((s) => s.getId() === key);
   }
 
   findCourse(courseCode) {
-    return this.courses.find((c) => c.getCode() === courseCode);
+    const key = RegistrationSystem.normalise(courseCode);
+    return this.courses.find((c) => c.getCode() === key);
   }
 
   isRegistered(studentId, courseCode) {
+    const studentKey = RegistrationSystem.normalise(studentId);
+    const courseKey = RegistrationSystem.normalise(courseCode);
     return this.registrations.some(
-      (r) => r.getStudent().getId() === studentId && r.getCourse().getCode() === courseCode
+      (r) => r.getStudent().getId() === studentKey && r.getCourse().getCode() === courseKey
     );
   }
 
   addStudent(id, name, password) {
-    if (!id || String(id).trim() === '') {
+    const studentId = RegistrationSystem.normalise(id);
+    const studentName = RegistrationSystem.normalise(name);
+    if (studentId === '') {
       return { success: false, message: 'Student ID cannot be empty.' };
     }
-    if (!name || String(name).trim() === '') {
+    if (studentName === '') {
       return { success: false, message: 'Student name cannot be empty.' };
     }
-    if (this.findStudent(id)) {
-      return { success: false, message: `A student with ID ${id} already exists.` };
+    if (this.findStudent(studentId)) {
+      return { success: false, message: `A student with ID ${studentId} already exists.` };
     }
 
-    const student = new Student(id, name, password);
+    const student = new Student(studentId, studentName, password);
     this.students.push(student);
-    return { success: true, message: `Student ${name} added.`, data: student };
+    return { success: true, message: `Student ${studentName} added.`, data: student };
   }
 
   authenticateStudent(studentId, password) {
@@ -50,10 +60,12 @@ class RegistrationSystem {
   }
 
   addCourse(code, title, creditHours, capacity) {
-    if (!code || String(code).trim() === '') {
+    const courseCode = RegistrationSystem.normalise(code);
+    const courseTitle = RegistrationSystem.normalise(title);
+    if (courseCode === '') {
       return { success: false, message: 'Course code cannot be empty.' };
     }
-    if (!title || String(title).trim() === '') {
+    if (courseTitle === '') {
       return { success: false, message: 'Course title cannot be empty.' };
     }
     if (!Number.isInteger(creditHours) || creditHours <= 0) {
@@ -62,13 +74,13 @@ class RegistrationSystem {
     if (!Number.isInteger(capacity) || capacity <= 0) {
       return { success: false, message: 'Capacity must be a positive whole number.' };
     }
-    if (this.findCourse(code)) {
-      return { success: false, message: `A course with code ${code} already exists.` };
+    if (this.findCourse(courseCode)) {
+      return { success: false, message: `A course with code ${courseCode} already exists.` };
     }
 
-    const course = new Course(code, title, creditHours, capacity);
+    const course = new Course(courseCode, courseTitle, creditHours, capacity);
     this.courses.push(course);
-    return { success: true, message: `Course ${code} added.`, data: course };
+    return { success: true, message: `Course ${courseCode} added.`, data: course };
   }
 
   listAvailableCourses() {
@@ -78,30 +90,33 @@ class RegistrationSystem {
   register(studentId, courseCode) {
     const student = this.findStudent(studentId);
     if (!student) {
-      return { success: false, message: `No student found with ID ${studentId}.` };
+      return { success: false, message: `No student found with ID ${RegistrationSystem.normalise(studentId)}.` };
     }
 
     const course = this.findCourse(courseCode);
     if (!course) {
-      return { success: false, message: `No course found with code ${courseCode}.` };
+      return { success: false, message: `No course found with code ${RegistrationSystem.normalise(courseCode)}.` };
     }
 
-    if (this.isRegistered(studentId, courseCode)) {
-      return { success: false, message: `${student.getName()} is already registered in ${courseCode}.` };
-    }
-
-    const enrolledCredits = this.registrations
-      .filter((registration) => registration.getStudent().getId() === studentId)
-      .reduce((sum, registration) => sum + registration.getCourse().getCreditHours(), 0);
-    if (enrolledCredits + course.getCreditHours() > this.maxCreditHours) {
+    if (this.isRegistered(student.getId(), course.getCode())) {
       return {
         success: false,
-        message: `Enrolling in ${courseCode} would exceed the ${this.maxCreditHours}-credit maximum.`,
+        message: `${student.getName()} is already registered in ${course.getCode()}.`,
       };
     }
 
     if (!course.hasAvailableSeat()) {
-      return { success: false, message: `Course ${courseCode} is full.` };
+      return { success: false, message: `Course ${course.getCode()} is full.` };
+    }
+
+    const enrolledCredits = this.registrations
+      .filter((registration) => registration.getStudent().getId() === student.getId())
+      .reduce((sum, registration) => sum + registration.getCourse().getCreditHours(), 0);
+    if (enrolledCredits + course.getCreditHours() > this.maxCreditHours) {
+      return {
+        success: false,
+        message: `Enrolling in ${course.getCode()} would exceed the ${this.maxCreditHours}-credit maximum.`,
+      };
     }
 
     const registration = new Registration(student, course);
@@ -110,7 +125,7 @@ class RegistrationSystem {
 
     return {
       success: true,
-      message: `${student.getName()} registered in ${courseCode}.`,
+      message: `${student.getName()} registered in ${course.getCode()}.`,
       data: registration,
     };
   }
@@ -118,11 +133,11 @@ class RegistrationSystem {
   getStudentCourses(studentId) {
     const student = this.findStudent(studentId);
     if (!student) {
-      return { success: false, message: `No student found with ID ${studentId}.` };
+      return { success: false, message: `No student found with ID ${RegistrationSystem.normalise(studentId)}.` };
     }
 
     const courses = this.registrations
-      .filter((r) => r.getStudent().getId() === studentId)
+      .filter((r) => r.getStudent().getId() === student.getId())
       .map((r) => r.getCourse());
 
     const totalCredits = courses.reduce((sum, c) => sum + c.getCreditHours(), 0);
